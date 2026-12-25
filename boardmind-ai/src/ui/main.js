@@ -16,8 +16,8 @@ const start = data => {
     });
   } catch (e) { console.error(e); $('hint').textContent = 'เครื่องนี้แสดงภาพ 3 มิติไม่ได้ แต่ยังใช้แผงควบคุมได้'; hintEnd = Infinity; }
   panel.show(); if (scene) say('ลากเพื่อหมุน เลื่อนล้อหรือถ่างนิ้วเพื่อซูม ลากจากพอร์ตสีเพื่อต่อสาย กดเปิดไฟเพื่อเริ่ม', 12);
-  $('power').onclick = () => { bench.psu.on = !bench.psu.on; bench.say(bench.psu.on ? 'เปิดไฟ' : 'ปิดไฟ'); if (bench.psu.on && !bench.cables.some(c => c.a === 'psu.out')) say('แหล่งจ่ายยังไม่ได้ต่อสายไปไหน'); };
-  $('estop').onclick = () => { bench.box.estop = !bench.box.estop; bench.say(bench.box.estop ? 'กดตัดฉุกเฉิน' : 'ปลดตัดฉุกเฉิน'); };
+  $('power').onclick = () => { panel.stopTest(); panel.show(); bench.psu.on = !bench.psu.on; bench.say(bench.psu.on ? 'เปิดไฟ' : 'ปิดไฟ'); if (bench.psu.on && !bench.cables.some(c => c.a === 'psu.out')) say('แหล่งจ่ายยังไม่ได้ต่อสายไปไหน'); };
+  $('estop').onclick = () => { panel.stopTest(); panel.show(); bench.box.estop = !bench.box.estop; bench.say(bench.box.estop ? 'กดตัดฉุกเฉิน' : 'ปลดตัดฉุกเฉิน'); };
   $('all').onclick = () => scene?.look(null); $('in').onclick = () => scene?.zoom(0.8); $('out').onclick = () => scene?.zoom(1.25);
   addEventListener('keydown', e => { if (e.key === 'Escape') scene?.cancel(); });
   let last = performance.now(), slow = 0;

@@ -3,11 +3,13 @@ import { PORTS, PORT, KIND, mismatch } from '../sim/ports.js';
 import { FAULTS, CODE } from '../sim/faults.js';
 import { ST } from '../sim/bench.js';
 import { readLink } from '../sim/protocol.js';
+import { Tester, HW, judge, evidence, twin } from '../sim/tester.js';
+import { MODEL } from '../sim/model.js';
 import { DEV } from './scene.js';
 const n = (x, d = 0, u = '') => x == null ? 'ไม่มีข้อมูล' : x.toFixed(d) + u;
-const TABS = [['dev', 'อุปกรณ์'], ['wire', 'สาย'], ['fault', 'จุดเสีย'], ['plot', 'กราฟ'], ['usb', 'USB']];
+const TABS = [['ai', 'ตรวจ AI'], ['dev', 'อุปกรณ์'], ['wire', 'สาย'], ['fault', 'จุดเสีย'], ['plot', 'กราฟ'], ['usb', 'USB']];
 export function createPanel(tabs, el, b, go) {
-  let tab = 'dev', dev = 'box', live = [], reads = {};
+  let test = null, res = null, secret = null, msg = '', hw = HW.map(h => h.id); let tab = 'dev', dev = 'box', live = [], reads = {};
   const rows = list => '<dl>' + list.map(([k, f], i) => { reads['r' + i] = f; return `<dt>${k}</dt><dd data-r="r${i}"></dd>`; }).join('') + '</dl>';
   const slide = (id, label, min, max, step, v, unit) => `<label class="f"><span>${label}<b data-v="${id}">${v}${unit}</b></span><input type="range" data-s="${id}" data-u="${unit}" min="${min}" max="${max}" step="${step}" value="${v}"></label>`;
   const check = (id, label, on) => `<label class="ck"><input type="checkbox" data-c="${id}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
@@ -30,8 +32,25 @@ export function createPanel(tabs, el, b, go) {
     pc: () => rows([['USB', () => b.usb.st], ['อุปกรณ์', () => b.usb.hello?.name ?? 'ยังไม่พบ'], ['เฟิร์มแวร์', () => b.usb.hello?.fw ?? 'ยังไม่พบ']]),
   };
   const name = id => `${DEV[PORT[id].dev].name} (${PORT[id].label})`;
+  const title = id => id === 'ok' ? 'ไม่พบจุดเสีย' : (f => (f.dev === 'box' ? '' : DEV[f.dev].name + ': ') + f.name)(FAULTS.find(f => f.id === id));
+  const stopTest = () => { test?.cancel(); test = null; };
+  function begin() {
+    msg = ''; res = null; try { test = new Tester(b, (f, note) => { test = null; res = { f, note }; if (tab === 'ai') show(); }); b.say('เริ่มตรวจอัตโนมัติ'); } catch (e) { msg = e.message; } show();
+  }
+  function hide() { stopTest(); res = null; b.repair(); secret = FAULTS[Math.floor(Math.random() * FAULTS.length)].id; b.setFault(secret, true); msg = 'ซ่อนจุดเสียไว้ 1 จุดแล้ว กดเริ่มตรวจได้เลย'; show(); }
+  function verdict() {
+    const j = judge(MODEL, res.f, hw), ev = evidence(MODEL, res.f, hw), t = twin(j[0].id), ok = secret && b.faults.size === 1 && b.faults.has(secret);
+    return (res.note ? `<p class="bad">${res.note}</p>` : '') + `<h3>ผลตรวจ</h3>` + j.slice(0, 3).filter((x, i) => !i || x.p > 0.005).map(x => `<div class="sus"><span>${title(x.id)}</span><b>${x.p > 0.99 ? 'มากกว่า 99' : Math.round(x.p * 100)}%</b><i style="width:${x.p * 100}%"></i></div>`).join('') +
+      (t ? `<p>กล่องแยกสองจุดนี้เองไม่ได้ ${t.how}</p>` : '') + (ev.length ? `<h3>ค่าที่ต่างจากบอร์ดดี</h3><ul id="log">${ev.map(e => `<li>${e.label}: ${e.got < -0.01 ? 'ไม่ได้วัด เพราะหยุดก่อน' : +e.got.toFixed(2)} <span class="dim">(บอร์ดดีราว ${+e.ok.toFixed(2)})</span></li>`).join('')}</ul>` : '') +
+      (ok ? `<div class="row"><button data-act="reveal">ดูเฉลย</button></div>` : '') + `<p class="dim">เปอร์เซ็นต์ใช้เทียบกันเองเท่านั้น โปรแกรมเรียนจากบอร์ดจำลอง และคิดว่าเสียจุดเดียว</p>`;
+  }
   function show() {
     reads = {}; live = []; tabs.innerHTML = TABS.map(([k, t]) => `<button role="tab" data-t="${k}" aria-selected="${k === tab}">${t}</button>`).join('');
+    if (tab === 'ai') {
+      el.innerHTML = `<h2>ตรวจอัตโนมัติ</h2><p class="dim">กล่องจ่ายไฟทีละบอร์ด ตั้งลิมิตกระแส แล้วสรุปจากค่าที่วัดได้เท่านั้น ใช้เวลาจำลองราว 40 วินาที</p><div class="row"><button class="main" data-act="${test ? 'stop' : 'begin'}">${test ? 'หยุดตรวจ' : 'เริ่มตรวจ'}</button><button data-act="hide">สุ่มจุดเสียแบบซ่อน</button></div><p>${msg}</p>` +
+        (test ? `<p data-r="step"></p><progress id="prog" max="1"></progress>` : '') + (res ? verdict() : '') + `<h3>หัววัดที่กล่องมี</h3><p class="dim">เอาออกแล้วดูว่ายังวินิจฉัยได้ไหม</p>` + HW.map(h => `<label class="ck"><input type="checkbox" data-hw="${h.id}" ${hw.includes(h.id) ? 'checked' : ''}><span>${h.name}</span></label>`).join('');
+      reads.step = () => test?.label ?? ''; live = [() => { const p = el.querySelector('#prog'); if (p && test) p.value = test.progress; }];
+    }
     if (tab === 'dev') el.innerHTML = `<label class="f">เลือกอุปกรณ์<select data-dev>${Object.keys(DEV).map(k => `<option value="${k}" ${k === dev ? 'selected' : ''}>${DEV[k].name}</option>`).join('')}</select></label><button data-look>ซูมดูใกล้ๆ</button><h3>${DEV[dev].name}</h3>${D[dev]()}`;
     if (tab === 'wire') {
       const free = PORTS.filter(p => !b.at(p.id)), op = free.map(p => `<option value="${p.id}">${name(p.id)}</option>`).join('');
@@ -54,7 +73,7 @@ export function createPanel(tabs, el, b, go) {
   function refresh() { for (const e of el.querySelectorAll('[data-r]')) { let v = String(reads[e.dataset.r]?.() ?? ''); const bad = v[0] === '!'; if (bad) v = v.slice(1); if (e.textContent !== v) e.textContent = v; if (e.tagName === 'DD') e.classList.toggle('bad', bad); } live.forEach(f => f()); }
   tabs.onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; show(); } };
   el.addEventListener('input', e => { const d = e.target.dataset; if (d.s && set[d.s]) { const o = el.querySelector(`[data-v="${d.s}"]`); if (o) o.textContent = e.target.value + d.u; set[d.s](e.target.value); go.saved(); } });
-  el.addEventListener('change', e => { const d = e.target.dataset; if (d.c) chk[d.c](e.target.checked); if (d.f) b.setFault(d.f, e.target.checked); if ('dev' in d) { dev = e.target.value; go.focus(dev); show(); } go.saved(); });
-  el.addEventListener('click', e => { const t = e.target.closest('button'), d = t?.dataset; if (!d) return; if ('look' in d) go.look(dev); if (d.off) { b.disconnect(+d.off); show(); } if (d.cmd) go.say(b.command(JSON.parse(d.cmd))); if (d.act === 'all') b.wireAll(); if (d.act === 'none') b.cables = []; if (d.act === 'fix') b.repair(); if (d.act === 'join') go.say(b.connect(el.querySelector('#wa').value, el.querySelector('#wb').value)); if (d.act) show(); go.saved(); });
-  return { show, refresh, pick(d) { dev = d; tab = 'dev'; show(); }, wired() { if (tab === 'wire') show(); } };
+  el.addEventListener('change', e => { const d = e.target.dataset; if (d.c) chk[d.c](e.target.checked); if (d.f) { b.setFault(d.f, e.target.checked); secret = null; } if (d.hw) { hw = HW.map(h => h.id).filter(x => x === d.hw ? e.target.checked : hw.includes(x)); show(); } if ('dev' in d) { dev = e.target.value; go.focus(dev); show(); } go.saved(); });
+  el.addEventListener('click', e => { const t = e.target.closest('button'), d = t?.dataset; if (!d) return; if ('look' in d) go.look(dev); if (d.off) { b.disconnect(+d.off); show(); } if (d.cmd) go.say(b.command(JSON.parse(d.cmd))); if (d.act === 'begin') return begin(); if (d.act === 'hide') return hide(); if (d.act === 'stop') { stopTest(); msg = 'หยุดแล้ว'; } if (d.act === 'reveal') { msg = 'เฉลย: ' + title(secret); secret = null; go.say(msg); } if (['all', 'none', 'fix'].includes(d.act)) { stopTest(); secret = null; } if (d.act === 'all') b.wireAll(); if (d.act === 'none') b.cables = []; if (d.act === 'fix') b.repair(); if (d.act === 'join') go.say(b.connect(el.querySelector('#wa').value, el.querySelector('#wb').value)); if (d.act) show(); go.saved(); });
+  return { show, refresh, stopTest, pick(d) { dev = d; tab = 'dev'; show(); }, wired() { if (tab === 'wire') show(); } };
 }

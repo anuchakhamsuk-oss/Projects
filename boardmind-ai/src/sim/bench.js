@@ -15,7 +15,7 @@ export class Bench {
   constructor({ random = Math.random } = {}) {
     this.random = random; this.cables = []; this.nextCable = 1; this.t = 0; this.acc = 0; this.log = []; this.faults = new Set();
     this.psu = { on: false, mode: 'AC', set: 220, limit: 8, v: 0, i: 0, p: 0, cc: false, fold: 1 };
-    this.box = { on: false, relayO: true, relayI: true, estop: false, emuI: false, emuO: false, emuHz: 40, iO: 0, iI: 0, frames: 0, badFrames: 0 };
+    this.box = { on: false, relayO: true, relayI: true, estop: false, bleed: false, emuI: false, emuO: false, emuHz: 40, iO: 0, iI: 0, frames: 0, badFrames: 0 };
     this.odu = { fuse: true, heat: 0, ptcT: 25, relay: false, vbus: 0, v15: 0, v12: 0, v5: 0, st: OFF, t: 0, err: 0, tries: 0, hz: 0, want: 0, rx: 0, seq: 0, i: 0, temps: [0, 0, 0], fanT: 0, cmpT: 0, vin: 0 };
     this.idu = { v12: 0, v5: 0, st: OFF, t: 0, err: 0, run: true, setT: 24, want: 0, rx: 0, tx: 0, seq: 0, i: 0, temps: [0, 0], fanT: 0, vin: 0 };
     this.fan = { fanO: { rpm: 0, i: 0, angle: 0 }, fanI: { rpm: 0, i: 0, angle: 0 } };
@@ -24,6 +24,8 @@ export class Bench {
     this.wire = { busy: 0, frames: [], reply: null };
     this.usb = { st: 'ถอดอยู่', t: 0, seq: 0, tx: 0, rx: 0, last: 0, un: new Unpacker(), host: null, hello: null, pending: [] };
     this.trace = [];
+    // how this particular board differs from the nominal one, and a hook that runs after every step
+    this.tol = { cap: 1, weak: 0.1, ptc: 1, idle: 1, fan: 1, comp: 1 }; this.onStep = null;
   }
 
   // ---- wiring ----
@@ -70,6 +72,7 @@ export class Bench {
     if (!this.trace.length || this.t - this.trace.at(-1).t > 0.05) {
       this.trace.push({ t: this.t, bus: odu.vbus, hz: this.comp.hz, i: psu.i, rpmO: this.fan.fanO.rpm, rpmI: this.fan.fanI.rpm }); if (this.trace.length > 400) this.trace.shift();
     }
+    this.onStep?.(dt);
   }
 
   readTemps(board) {
@@ -88,10 +91,10 @@ export class Bench {
     const o = this.odu, F = this.faults, ac = this.psu.mode === 'AC';
     if (F.has('odu.fuse') && o.fuse) { o.fuse = false; this.say('คอยล์ร้อน: ฟิวส์ขาด'); }
     const vin = o.fuse ? o.vin : 0, peak = Math.max(0, vin * (ac ? Math.SQRT2 : 1) - 1.6);
-    const C = C_BUS * (F.has('odu.cap') ? 0.1 : 1);
-    const ptc = F.has('odu.ptc') ? 1e9 : 47 * (1 + (Math.max(0, o.ptcT) / 130) ** 8), R = o.relay ? 0.3 : ptc, duty = ac ? 0.35 : 1;
+    const C = C_BUS * this.tol.cap * (F.has('odu.cap') ? this.tol.weak : 1);
+    const ptc = F.has('odu.ptc') ? 1e9 : 47 * this.tol.ptc * (1 + (Math.max(0, o.ptcT) / 130) ** 8), R = o.relay ? 0.3 : ptc, duty = ac ? 0.35 : 1;
     const run = this.comp.p + this.fan.fanO.i * 310 * (this.at('odu.fan') === 'fanO.in' ? 1 : 0) + this.fan.fanI.i * 310 * (this.at('odu.fan') === 'fanI.in' ? 1 : 0);
-    let load = (o.v5 > 4 ? 5 : o.vbus > 90 ? 1 : 0) + run, iin;
+    let load = (o.v5 > 4 ? 5 : o.vbus > 90 ? 1 : 0) * this.tol.idle + run, iin;
     if (F.has('odu.bridge')) { iin = vin / 0.25; o.vbus = Math.max(0, o.vbus - o.vbus * dt * 40); }
     else {
       const short = F.has('odu.ipm') ? 0.2 : 1e9, iLoad = load / Math.max(o.vbus, 20) + o.vbus / 200e3;
@@ -104,6 +107,7 @@ export class Bench {
       iin = vin > 1 ? iCap * (ac ? Math.max(1.15, o.vbus / (vin * 0.75)) : 1) : 0;
       o.ptcT += dt * ((o.relay ? 0 : iCap * iCap * Math.min(ptc, 1e6) * 0.12) - (o.ptcT - 25) * 0.08); o.ptcT = clamp(o.ptcT, 25, 260);
     }
+    if (this.box.bleed) o.vbus *= Math.exp(-dt / (2200 * C)); // resistor across P-N through the probe leads
     o.i = ease(o.i, iin, dt, 0.02);
     // the supply can only deliver its limit, so that is what heats the fuse
     const real = Math.min(o.i, this.psu.limit * 1.05); o.heat = Math.max(0, o.heat + dt * ((real / FUSE_A) ** 2 - 1));
@@ -138,7 +142,7 @@ export class Bench {
     const d = this.idu, F = this.faults, peak = d.vin * (this.psu.mode === 'AC' ? Math.SQRT2 : 1), on = peak > (d.v12 > 6 ? 70 : 90) && !F.has('idu.smps');
     d.v12 = ease(d.v12, on ? 12 : 0, dt, 0.06); d.v5 = ease(d.v5, d.v12 > 7 ? 5 : 0, dt, 0.02);
     const drv = this.at('idu.fan'), fi = drv ? this.fan[drv.split('.')[0]].i * 310 : 0;
-    d.i = d.v5 > 4 && d.vin > 1 ? (4 + fi) / Math.max(d.vin, 60) / 0.6 : 0;
+    d.i = d.v5 > 4 && d.vin > 1 ? (4 * this.tol.idle + fi) / Math.max(d.vin, 60) / 0.6 : 0;
     if (d.v5 < 4.3) { Object.assign(d, { st: OFF, t: 0, err: 0, want: 0 }); return; }
     if (d.st === OFF) { d.st = BOOT; d.t = 0; d.rx = this.t; }
     d.t += dt; d.temps = this.readTemps('idu');
@@ -180,7 +184,7 @@ export class Bench {
     }
     if (wire.reply || this.t - idu.tx < 0.6) return;
     const real = idu.st > BOOT && !this.faults.has('idu.tx');
-    if (box.emuI && p.oBox && !p.iBox) { idu.tx = this.t; this.put('boxI', linkFrame(0, ++idu.seq, box.emuHz, 30, RUN, 0)); }
+    if (box.emuI && p.oBox && (!p.iBox || !box.relayI)) { idu.tx = this.t; this.put('boxI', linkFrame(0, ++idu.seq, box.emuHz, 30, RUN, 0)); }
     else if (real && this.at('idu.com')) { idu.tx = this.t; this.put('idu', linkFrame(0, ++idu.seq, idu.want, idu.temps[0] ?? -40, idu.st, idu.err)); }
   }
   // Line level at time t, for the scope: idle high, start bit low, LSB first
@@ -196,7 +200,7 @@ export class Bench {
     const spins = plug && !open && !lock && drive > 0;
     c.hz = ease(c.hz, spins ? drive : 0, dt, spins ? 0.15 : 0.5); c.angle += c.hz * dt * 2 * Math.PI;
     const amp = !plug || drive <= 0 ? 0 : lock ? 18 : 0.8 + (c.load / 100) * (2 + drive / 90 * 6);
-    const to = [amp * (open ? 1.3 : 1), open ? 0 : amp, amp * (open ? 1.3 : 1)]; c.i = c.i.map((x, k) => ease(x, to[k], dt, 0.05));
+    const to = [amp * (open ? 1.3 : 1), open ? 0 : amp, amp * (open ? 1.3 : 1)]; c.i = c.i.map((x, k) => ease(x, to[k] * this.tol.comp, dt, 0.05));
     c.p = !plug || drive <= 0 ? 0 : lock ? 260 : open ? 90 : 25 + 18 * c.hz * (c.load / 100);
   }
   rpmFor(board) { const m = this.at(board + '.fan'); return m ? this.fan[m.split('.')[0]].rpm : 0; }
@@ -206,7 +210,7 @@ export class Bench {
     if (src === 'idu.fan' && d.st >= READY && d.run && d.err !== 4 && !this.faults.has('idu.fanDrv')) want = d.want ? 1200 : 700;
     const lock = this.faults.has(id + '.lock');
     m.rpm = ease(m.rpm, lock ? 0 : want, dt, lock ? 0.1 : 0.7); if (m.rpm < 1) m.rpm = 0; m.angle += m.rpm / 60 * 2 * Math.PI * dt;
-    m.i = ease(m.i, want ? (lock ? 0.35 : 0.02 + 0.13 * (m.rpm / 1000) ** 2) : 0, dt, 0.1);
+    m.i = ease(m.i, want ? (lock ? 0.35 : 0.02 + 0.13 * (m.rpm / 1000) ** 2) * this.tol.fan : 0, dt, 0.1);
   }
 
   // ---- USB ----

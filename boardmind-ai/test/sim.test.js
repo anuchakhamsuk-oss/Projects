@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { Bench } from '../src/sim/bench.js';
 import { pack, Unpacker, MSG, linkFrame, readLink } from '../src/sim/protocol.js';
 import { mismatch, DEFAULT_WIRING } from '../src/sim/ports.js';
+import { Tester, judge, HW, TEST_SECONDS, twin } from '../src/sim/tester.js';
+import { MODEL } from '../src/sim/model.js';
+import { FAULTS } from '../src/sim/faults.js';
 const run = (b, s) => { for (let i = 0; i < s * 10; i++) b.advance(0.1); return b; };
 const ready = (faults = [], edit = () => {}) => { const b = new Bench({ random: () => 0.5 }); b.wireAll(); faults.forEach(f => b.setFault(f, true)); edit(b); b.psu.on = true; return b; };
 
@@ -29,3 +32,8 @@ test('computer sees only what the box is wired to', () => { const b = run(ready(
 test('usb frames survive splitting and reject damage', () => { const f = pack(MSG.EVENT, 7, { text: 'ทดสอบ' }), u = new Unpacker(); assert.equal(u.push(f.slice(0, 5)).length, 0); assert.equal(u.push(f.slice(5))[0].data.text, 'ทดสอบ'); const g = f.slice(); g[9] ^= 1; assert.equal(new Unpacker().push(g).length, 0); });
 test('link frames carry a checksum', () => { const f = linkFrame(0, 1, 60, 30, 4, 0); assert.equal(readLink(f).hz, 60); f[3]++; assert.equal(readLink(f), null); });
 test('settings survive save and load', () => { const a = ready(['odu.tx']); a.psu.limit = 3; const b = new Bench(); b.load(JSON.parse(JSON.stringify(a.save()))); assert.equal(b.cables.length, 13); assert.equal(b.psu.limit, 3); assert.ok(b.faults.has('odu.tx')); });
+const check = (faults, prep = () => {}) => { const b = new Bench({ random: () => 0.5 }); b.wireAll(); faults.forEach(f => b.setFault(f, true)); prep(b); let r; new Tester(b, (f, note) => { r = { f, note }; }); run(b, TEST_SECONDS + 1); return { b, ...r }; };
+test('automatic test finds each fault, or the pair that needs a meter', () => { for (const id of ['ok', ...FAULTS.map(f => f.id)]) { if (id === 'link.noise') continue; const g = judge(MODEL, check(id === 'ok' ? [] : [id]).f)[0].id; assert.ok(g === id || twin(id)?.ids.includes(g), `${id} -> ${g}`); } });
+test('automatic test stops early on a short and never blows the fuse', () => { for (const id of ['odu.ipm', 'odu.bridge']) { const r = check([id]); assert.ok(r.note, id); assert.ok(r.b.odu.fuse, id); assert.equal(r.b.psu.on, false); } });
+test('automatic test puts settings back', () => { const r = check([], b => { b.psu.limit = 5; b.idu.setT = 20; b.sens.o[0] = 12; }); assert.equal(r.b.psu.limit, 5); assert.equal(r.b.idu.setT, 20); assert.equal(r.b.sens.o[0], 12); assert.equal(r.b.box.bleed, false); });
+test('automatic test refuses missing cables', () => { assert.throws(() => new Tester(new Bench(), () => {})); });
