@@ -1,0 +1,8 @@
+{
+  "name": "boardmind-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Universal inverter AC diagnostic simulator: virtual hardware and 3D bench",
+  "scripts": { "start": "node serve.js", "test": "node --test" }
+}

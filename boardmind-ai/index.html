@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>BoardMind AI โต๊ะซ่อมบอร์ดแอร์จำลอง</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:search" content="BoardMind AI: a 3D electronics workbench that simulates an inverter air conditioner board tester, in Thai. Outdoor and indoor boards, fan motors, compressor, sensors, supply and USB are wired by dragging cables, with moving flow, live readings, fault injection and a communication scope. Also: digital twin, HVAC repair, hardware prototype.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;600&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>BoardMind AI</h1>
+  <div class="acts">
+    <label class="speed">เวลา <select id="speed"><option value="0">หยุด</option><option value="0.2">ช้า 0.2x</option><option value="1" selected>ปกติ 1x</option><option value="5">เร็ว 5x</option></select></label>
+    <button id="estop">ตัดฉุกเฉิน</button>
+    <button id="power" class="main">เปิดไฟ</button>
+  </div>
+</header>
+<div id="app">
+  <section id="view" aria-label="โต๊ะช่าง 3 มิติ">
+    <div id="labels"></div>
+    <div id="hint" role="status"></div>
+    <div id="cam"><button id="all">ดูทั้งโต๊ะ</button><button id="in" aria-label="ซูมเข้า">+</button><button id="out" aria-label="ซูมออก">−</button></div>
+  </section>
+  <aside>
+    <nav id="tabs" role="tablist"></nav>
+    <div id="panel"></div>
+  </aside>
+</div>
+<script src="vendor/three.min.js"></script>
+<script type="module" src="src/ui/main.js"></script>
+</body>
+</html>
