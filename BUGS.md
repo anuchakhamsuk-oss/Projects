@@ -1,7 +1,7 @@
 # Known gaps and bugs
 
 ## Untested
-- Real Windows, PowerShell 5.1, Task Scheduler, WebView2, AMD encoding (`h264_amf`) and Windows speech
+- On Windows, only the install and the first dashboard screen have been seen working on one PC (PowerShell 5.1). Not yet seen: start at sign-in, restart after a crash, upgrade, backup and restore scripts, WebView2, AMD encoding (`h264_amf`) and Windows speech
 - Any live platform account, live OpenStreetMap search and live trend feeds; all are tested with mocked answers
 - MCP was tested with the official MCP client and `claude mcp add`; no live conversation in Claude Code, Codex or Grok yet
 - Long runs of days or weeks, and databases with years of data

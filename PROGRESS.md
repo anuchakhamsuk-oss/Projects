@@ -16,4 +16,4 @@ All 16 screens, the backend behind them, the video renderer, the background work
 
 ## Not checked
 - GitHub Actions had not started any job when this was written: runs stayed queued without a runner. So the Windows jobs have given no result yet.
-- Everything under *Untested* in `BUGS.md`, including any real Windows PC and any live platform account.
+- Everything under *Untested* in `BUGS.md`, including most of Windows and any live platform account. The install completed and the dashboard opened on one real Windows PC.

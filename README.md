@@ -21,4 +21,4 @@ A business operating system that runs on your own Windows PC. It keeps the money
 
 ## What has been tested
 
-The backend, workers, video renderer and dashboard are tested on Linux. **Nothing has been run on a real Windows PC or an AMD graphics card yet**, and no live platform account has been connected: those connectors are tested against mocked answers. See [PROGRESS.md](PROGRESS.md) for the exact state and [BUGS.md](BUGS.md) for known gaps.
+The backend, workers, video renderer and dashboard are tested on Linux. **On Windows, only the install and the first screen have been seen working, on one PC; AMD rendering is untested**, and no live platform account has been connected: those connectors are tested against mocked answers. See [PROGRESS.md](PROGRESS.md) for the exact state and [BUGS.md](BUGS.md) for known gaps.

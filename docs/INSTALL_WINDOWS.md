@@ -4,7 +4,7 @@
 
 Revenue OS ทำงานอยู่ในคอมพิวเตอร์ของคุณเอง ข้อมูลทั้งหมดเก็บไว้ในเครื่อง เปิดใช้งานผ่านเบราว์เซอร์หรือแอปเดสก์ท็อป ไม่ต้องใช้สิทธิ์ผู้ดูแลระบบ
 
-> **ทดสอบแล้วแค่ไหน:** ยังไม่เคยทดสอบบนเครื่อง Windows จริงหรือกับการ์ดจอ AMD RX 6600 ดูรายละเอียดที่ [สถานะการทดสอบ](#สถานะการทดสอบ)
+> **ทดสอบแล้วแค่ไหน:** ติดตั้งและเปิดหน้าแรกได้แล้วบนเครื่อง Windows จริงหนึ่งเครื่อง ส่วนอื่นและการ์ดจอ AMD RX 6600 ยังไม่ได้ทดสอบ ดูรายละเอียดที่ [สถานะการทดสอบ](#สถานะการทดสอบ)
 
 ## สิ่งที่ต้องมี
 
@@ -106,7 +106,8 @@ Set-ExecutionPolicy -Scope Process Bypass -Force; cd "$env:LOCALAPPDATA\Programs
 
 ## สถานะการทดสอบ
 
-- **เครื่อง Windows จริง และ AMD RX 6600:** ยังไม่ได้ทดสอบ
+- **เครื่อง Windows จริง:** ติดตั้งและเปิดหน้าแรกได้หนึ่งเครื่อง ยังไม่ได้ทดสอบการเปิดเองตอนเข้าสู่ระบบ อัปเดต สำรอง และกู้คืน
+- **AMD RX 6600:** ยังไม่ได้ทดสอบ
 - **สคริปต์ติดตั้ง:** ตรวจไวยากรณ์และจำลองขั้นตอนบน Linux แล้ว โดยใช้ตัวแทนของ Task Scheduler ชุดทดสอบบน Windows ของ GitHub Actions เขียนไว้แล้ว ดูผลล่าสุดได้ที่แท็บ Actions
 - **แอปเดสก์ท็อป:** เปิดใช้งานและทดสอบบน Linux แล้ว ตัวติดตั้ง Windows สร้างได้ แต่ยังไม่เคยเปิดบน Windows
 
@@ -116,7 +117,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force; cd "$env:LOCALAPPDATA\Programs
 
 Revenue OS runs on your own computer and keeps all of its data there. You use it in a browser or in the desktop app. Administrator rights are not needed.
 
-> **How far this is tested:** it has not been tested on a physical Windows PC or with an AMD RX 6600. See [Test status](#test-status).
+> **How far this is tested:** it installed and opened on one physical Windows PC. The rest, and the AMD RX 6600, are untested. See [Test status](#test-status).
 
 ## What you need
 
