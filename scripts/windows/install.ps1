@@ -7,14 +7,16 @@ function Find-Python {
     $env:PYTHON_MANAGER_AUTOMATIC_INSTALL = 'false'
     # Under 'Stop', PowerShell 5.1 turns redirected native stderr into a terminating error.
     $ErrorActionPreference = 'Continue'
-    $probe = 'import sys; print(sys.version_info[0]*100+sys.version_info[1], int(sys.maxsize > 2**32), sys.executable, sep=chr(124))'
+    # The path travels as base64: a Thai user name would otherwise be decoded with the wrong console code page.
+    $probe = 'import sys, base64; print(sys.version_info[0]*100+sys.version_info[1], int(sys.maxsize > 2**32), base64.b64encode(sys.executable.encode()).decode(), sep=chr(124))'
     $candidates = @(@('py', '-3'), @('py', '-3.13'), @('py', '-3.12'), @('py', '-3.11'), @('python'), @('python3'))
     foreach ($c in $candidates) {
         if (-not (Get-Command $c[0] -CommandType Application -ErrorAction SilentlyContinue)) { continue }
         $prefix = @($c | Select-Object -Skip 1)
         $out = & $c[0] @prefix -c $probe 2>$null | Select-Object -Last 1
         if ($LASTEXITCODE -ne 0 -or -not $out) { continue }
-        $version, $is64, $exe = "$out".Split('|')
+        $version, $is64, $encoded = "$out".Split('|')
+        $exe = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($encoded))
         if ([int]$version -lt 311 -or $is64 -ne '1') { continue }
         # Microsoft Store Python silently redirects writes under %LOCALAPPDATA%, which would hide the data folder.
         if ($exe -like '*\WindowsApps\*') { $script:sawStorePython = $true; continue }

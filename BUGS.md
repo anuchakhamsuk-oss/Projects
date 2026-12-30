@@ -13,6 +13,7 @@
 - The desktop installer is unsigned
 
 ## Fixed, worth remembering
+- The Windows installer could not find Python when the Windows user name is in Thai: PowerShell decoded the path with the wrong code page. Seen on the first real PC. The path is now passed as base64.
 - Videos used a system font instead of the bundled Thai one because the family name was wrong; text was also 40% too small. A test now compares the name with the font file.
 - Accounts and Revenue showed different 30-day totals because one counted 31 days.
 - "Queue posts" showed an empty list when no account allowed posting; it now says so and links to the setting.
