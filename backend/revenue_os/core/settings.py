@@ -20,6 +20,7 @@ DEFAULTS: dict = {
     "seller_details": "",
     "oauth_clients": {},  # platform -> client_id; client secrets live in the secret store
     "external_commands": {},  # name -> argv template for existing video tools (owner edits only)
+    "assistants": {},  # name -> level and date; tokens live in the secret store
     "radar_keywords": ["ai", "automation", "ระบบอัตโนมัติ", "ธุรกิจ", "ออนไลน์", "shopee", "tiktok", "ร้านอาหาร"],
     "engine_autonomy": True,  # False: every decision-engine change waits for approval
 }

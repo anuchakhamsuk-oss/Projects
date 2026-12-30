@@ -12,4 +12,5 @@
 | Approvals store and hash the exact request | What was approved is what happens | Editing a queued post means queueing it again |
 | Example data in the same database behind a flag | One code path, real screens | Every query must go through the filtered session |
 | Decision engine limited to a short list of fields | Safe to leave on | Larger ideas arrive as proposals |
+| AI assistants connect through local MCP only | No public address, no keys in their settings files, one list of tools for every assistant | Cloud assistants such as Grok Bot cannot connect |
 | Paid API budget 0 THB, raised only with the password | The project must cost nothing | |

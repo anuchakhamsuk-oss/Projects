@@ -134,6 +134,17 @@ test('stops and restarts everything', async () => {
   await expect(page.getByText('Automation on')).toBeVisible()
 })
 
+test('connects an AI assistant and removes it', async () => {
+  await page.goto('/settings')
+  await page.getByRole('tab', { name: 'Connections' }).click()
+  await button('Connect assistant').click()
+  await dialog().getByLabel('Your password').fill(PASSWORD)
+  await submit('Connect')
+  await expect(page.getByText(/claude mcp add --scope user revenue-os/)).toBeVisible()
+  await button('Remove').click()
+  await expect(page.getByText('No assistant is connected.')).toBeVisible()
+})
+
 test('keeps example data apart from real data', async () => {
   await button('Demo').click()
   await expect(page.getByTestId('demo-banner')).toBeVisible()

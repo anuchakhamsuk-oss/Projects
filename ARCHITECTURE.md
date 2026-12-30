@@ -19,6 +19,7 @@ Task Scheduler (at sign-in) → supervise → serve ── FastAPI ────�
 | `backend/revenue_os/engines` | Decision engine, experiments, weekly planner and "do next" |
 | `backend/revenue_os/connectors` | Official platform APIs behind one interface |
 | `backend/revenue_os/api` | HTTP routes. `system.py` runs the machine, `business.py` runs the business |
+| `backend/revenue_os/mcp_server.py` | Started by an AI assistant; passes calls to `api/assistant.py`, which holds the full list of allowed tools |
 | `frontend/src/screens` | The 16 screens. `ui` holds shared parts, `lib` data, dates, money and language |
 | `frontend/src-tauri` | Optional desktop window |
 | `scripts/windows` | Install, start, stop, backup, restore, uninstall |

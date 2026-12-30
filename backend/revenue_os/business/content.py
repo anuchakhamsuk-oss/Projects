@@ -76,7 +76,17 @@ def affiliate_url(s: Session, c: ContentItem) -> str:
     return link.url if link else ""
 
 
+def must_be_free(s: Session, c: ContentItem) -> None:
+    """What was approved is what gets posted: nothing may change between the request and the post."""
+    if c.status == "rendering":
+        raise ValueError("wait for the render to finish")
+    if s.scalar(select(Publication.id).where(Publication.content_id == c.id, Publication.status.in_(
+            ("awaiting_approval", "scheduled", "publishing"))).limit(1)):
+        raise ValueError("a post of this video is waiting or scheduled; cancel it before changing the video")
+
+
 def write(s: Session, c: ContentItem, script: list[dict] | None = None, title: str = "") -> ContentItem:
+    must_be_free(s, c)
     variant = s.query(ContentItem).filter(ContentItem.topic == c.topic, ContentItem.id < c.id).count()
     c.script = script or writer.write_script(topic=c.topic, fmt=c.format, language=c.language, seconds=c.target_seconds,
                                              brief=c.brief, variant=variant)
@@ -151,6 +161,7 @@ def draft_job(ctx):
 def request_render(s: Session, c: ContentItem, theme: str = "ink", background_id: int | None = None, voice: bool = True):
     if theme not in media.THEMES:
         raise ValueError("unknown theme")
+    must_be_free(s, c)
     c.quality = check_quality(s, c)
     if not next(x for x in c.quality["checks"] if x["code"] == "no_gaps")["ok"]:
         raise ValueError("fill in the missing facts before rendering")
@@ -244,6 +255,7 @@ def repurpose(s: Session, c: ContentItem, aspect: str, engine: str, seconds: int
 def attach_video(s: Session, c: ContentItem, asset: Asset) -> None:
     if asset.kind != "video":
         raise ValueError("choose a video file")
+    must_be_free(s, c)
     c.video_asset_id, c.status = asset.id, "ready"
     c.quality = check_quality(s, c)
     emit(s, "content", id=c.id)

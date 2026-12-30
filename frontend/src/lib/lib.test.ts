@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cronText } from '../screens/automation.tsx'
 import { esc } from '../ui/chart.tsx'
 import { parse, type Field } from '../ui/form.tsx'
+import { startCommand } from './assistants.ts'
 import { ago, baht, bahtShort, change, day, toSatang } from './format.ts'
 import { errorText } from './i18n.tsx'
 
@@ -62,4 +63,12 @@ describe('messages', () => {
     expect(errorText(new Error('lead not found'), 'en')).toBe('Lead not found')
   })
   it('escapes names shown in chart tooltips', () => { expect(esc('<img onerror=x>')).not.toContain('<') })
+})
+
+describe('assistant start commands', () => {
+  const argv = ['C:\\Users\\A B\\python.exe', '-m', 'revenue_os', 'mcp', 'NAME']
+  it('quotes paths with spaces and the separator', () => {
+    expect(startCommand('codex', { argv, env: {} })).toBe(`codex mcp add revenue-os '--' "C:\\Users\\A B\\python.exe" -m revenue_os mcp codex`)
+    expect(startCommand('claude-code', { argv, env: { REVENUE_OS_PORT: '9' } })).toContain("revenue-os -e REVENUE_OS_PORT=9 '--'")
+  })
 })

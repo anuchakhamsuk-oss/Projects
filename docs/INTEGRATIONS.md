@@ -38,6 +38,35 @@ Looked up through web search on 30 December 2026. Platforms change these, so che
 - **Pinterest trial access makes pins only you can see.** Ask for Standard access before relying on it. ([access tiers](https://developers.pinterest.com/docs/key-concepts/access-tiers/))
 - **Facebook calls use Graph API v23.0**, listed as available until 8 October 2027. Raise the version before then. ([versions](https://developers.facebook.com/docs/graph-api/changelog/versions))
 
+## AI assistants (Claude Code, ChatGPT, Grok)
+
+Assistants on this PC can use Revenue OS through MCP, a standard way for AI apps to use tools. It is optional and uses the assistant's own plan; Revenue OS pays nothing.
+
+1. **Settings > Connections > Connect assistant**: choose the assistant and what it may do, and enter your password.
+2. Copy the command shown, run it once in PowerShell, and restart the assistant.
+3. Ask, for example: *"Look at Revenue OS and draft three videos for my cooking channel."*
+
+| Assistant | Works from this PC | How |
+|---|---|---|
+| Claude Code | Yes | `claude mcp add` |
+| ChatGPT desktop app, Codex | Yes, they share settings | `codex mcp add`, or the app's **Settings > MCP servers** |
+| Grok Build | Yes | `grok mcp add` |
+| Another app that starts local MCP servers | Yes | Use the command shown as its start command |
+| Grok Bot, Grok and ChatGPT on the web | No | They run in the cloud and cannot reach this PC. It would take a public address for the app, which it does not offer |
+
+| An assistant can | An assistant cannot |
+|---|---|
+| Read income, accounts, results, decisions and ideas | Approve anything, or post |
+| Draft videos and scripts, start a render | Spend money or change settings |
+| Add customers and ideas it found | See phone numbers, emails, contact names or notes |
+| Ask you to approve a post; pause the automation | Resume the automation or lift a stop |
+
+What an assistant reads is sent to the company that runs it. Everything it changes is in **Activity history** under its name. Remove it on the same screen to cut it off at once.
+
+Grok Build also reads Claude Code's settings. Connect it separately so its work is recorded under its own name.
+
+Sources: [Codex](https://learn.chatgpt.com/docs/extend/mcp), [Grok Build](https://docs.x.ai/build/features/mcp-servers), [Grok connectors](https://docs.x.ai/grok/connectors/custom-mcp-tunneling), [Grok Bot (third-party guide)](https://composio.dev/content/how-to-add-mcp-servers-to-grok-bot), read on 30 December 2026.
+
 ## Your existing video tools
 
 **Settings > Connections > Existing video tools** registers a program already on your PC. It is started from a video in the Content factory with the script as input and must write a video file. Finished videos can also be dropped into the inbox folder shown under **System health**.

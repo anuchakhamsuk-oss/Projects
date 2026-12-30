@@ -16,6 +16,8 @@
 | A feed address pointing inside your network | Private and local addresses are refused, also after redirects |
 | Quiet edits to history | Each audit entry is chained to the one before it. **System health > check** verifies the chain |
 | The decision engine going too far | It can write only posting hours, topic and format mix, account share, business priority and affiliate status, within fixed limits. It has no path to code, permissions, money or publishing |
+| An AI assistant doing too much | It has its own token that opens only a short list of tools. Posting always waits for you, even on accounts set to post automatically |
+| A video changed after you approved it | A video cannot be edited or replaced while a post of it is waiting or scheduled |
 
 ## Stop everything
 
@@ -24,6 +26,7 @@ The red **Stop** button cancels running work and blocks new work, including post
 ## What it does not protect against
 
 - Someone signed in to your Windows user account. They can read your files and saved credentials.
+- A coding assistant that you let run any command on this PC. The limits above cover its Revenue OS tools, not its own terminal. Keep its permission prompts on.
 - A stolen, unencrypted disk. Turn on BitLocker or device encryption.
 - Loss of the PC. Backups are on the same disk: copy `%LOCALAPPDATA%\RevenueOS\backups` elsewhere. Media files and tokens are not in the backup.
 - The audit chain shows that history was altered; it cannot prevent it.

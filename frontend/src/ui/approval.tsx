@@ -13,6 +13,7 @@ export function ApprovalCard({ a }: { a: Approval }) {
   return (
     <article className="rounded-lg border border-line-strong p-3.5">
       <p className="font-medium break-words">{a.title[lang]}</p>
+      {a.requested_by.startsWith('assistant:') && <p className="mt-0.5 text-[13px] text-dim">{t('Asked by AI assistant', 'ขอโดยผู้ช่วย AI')}: {a.requested_by.slice(10)}</p>}
       <details className="mt-1.5 text-[13px]"><summary className="text-dim hover:text-ink">{t('Exact request', 'รายละเอียดคำขอ')}</summary><div className="mt-2"><Facts items={Object.entries(a.payload).map(([k, v]) => [k.replaceAll('_', ' '), k.endsWith('_at') ? when(String(v), lang) : text(v)])} /></div></details>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span className="text-[13px] text-dim">{a.status === 'pending' ? t(`Expires ${ago(a.expires_at, lang)}`, `หมดอายุ${ago(a.expires_at, lang)}`) : <Status code={a.status} />}</span>

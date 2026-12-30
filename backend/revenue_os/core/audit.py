@@ -22,6 +22,8 @@ def _digest(prev: str, at: str, actor: str, action: str, target: str, detail: di
 
 def record(s: Session, actor: str, action: str, target: str = "", **detail) -> None:
     """Runs inside the caller's write transaction, so the entry exists exactly when the change does."""
+    if actor == "owner":  # an AI assistant working through the API signs with its own name
+        actor = s.info.get("actor", actor)
     detail = redact(json.loads(json.dumps(detail, default=str)))
     s.flush()
     prev = s.scalar(select(AuditLog.hash).order_by(AuditLog.id.desc()).limit(1)) or GENESIS

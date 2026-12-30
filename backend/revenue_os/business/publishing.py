@@ -22,10 +22,12 @@ from .accounts import ref, token_key
 from .content import check_quality
 
 
-def queue_post(s: Session, content_id: int, account_ids: list[int], when: datetime | None = None) -> list[Publication]:
+def queue_post(s: Session, content_id: int, account_ids: list[int], when: datetime | None = None, always_ask: bool = False) -> list[Publication]:
     c = s.get(ContentItem, content_id)
     if not c:
         raise ValueError("content not found")
+    if c.status == "rendering":
+        raise ValueError("wait for the render to finish")
     c.quality = check_quality(s, c)
     if not c.quality["passed"]:
         bad = [x["code"] for x in c.quality["checks"] if x["blocking"] and not x["ok"]]
@@ -49,14 +51,14 @@ def queue_post(s: Session, content_id: int, account_ids: list[int], when: dateti
                         mode="api" if api else "assisted")
         s.add(p)
         s.flush()
-        if api and a.auto_publish:
+        if api and a.auto_publish and not always_ask:
             _schedule(s, p)
         else:
             approvals.request(
                 s, "publication.publish", f"Publish '{c.title}' to {a.name} ({a.platform})",
                 f"เผยแพร่ '{c.title}' ไปยัง {a.name} ({a.platform})",
                 {"publication_id": p.id, "account_ref": p.expected_account_ref, "title": p.title, "caption": p.caption},
-                risk="high" if api else "low")
+                by=s.info.get("actor", "system"), risk="high" if api else "low")
         audit.record(s, "owner", "publication.queued", f"publication:{p.id}", account=ref(a), content=c.id)
         out.append(p)
     return out

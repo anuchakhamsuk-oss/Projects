@@ -20,6 +20,7 @@ dependencies = [
   "python-multipart>=0.0.9",
   "defusedxml>=0.7",
   "tzdata>=2024.1",
+  "mcp>=2.4,<3",
 ]
 
 [project.optional-dependencies]

@@ -30,6 +30,10 @@
 
 เฉพาะเวลาโพสต์ สัดส่วนหัวข้อ การแบ่งงานให้บัญชี และสถานะสินค้าแอฟฟิลิเอต เมื่อมีตัวเลขพอ ปรับทีละน้อย ตรวจผลเมื่อครบกำหนด และย้อนกลับเองถ้าแย่ลง ดูเหตุผลทุกครั้งได้ที่ **การตัดสินใจ** หรือปิดการปรับเองได้ที่หน้านั้น
 
+## ให้ AI ช่วยทำงาน
+
+**ตั้งค่า > การเชื่อมต่อ > เชื่อมต่อผู้ช่วย** เลือก Claude Code, ChatGPT/Codex หรือ Grok Build แล้วรันคำสั่งที่ได้หนึ่งครั้งใน PowerShell ผู้ช่วยอ่านตัวเลข ร่างสคริปต์ เรนเดอร์ และขออนุมัติโพสต์ได้ แต่คนกดอนุมัติคือคุณเท่านั้น ดูรายละเอียดที่ [INTEGRATIONS.md](INTEGRATIONS.md)
+
 ## สิ่งที่ควรรู้
 
 - ระบบทำงานเฉพาะตอนเปิดเครื่องและเข้าสู่ระบบ Windows แล้ว ปิดเบราว์เซอร์ได้
@@ -68,6 +72,10 @@ Connecting APIs is optional: see [INTEGRATIONS.md](INTEGRATIONS.md).
 ## What it changes on its own
 
 Only posting times, topic mix, work per account and affiliate product status, once there are enough numbers. Changes are small, reviewed after a set time and undone if results fall. Every reason is listed under **Decisions**, where you can also turn this off.
+
+## Let an AI help
+
+**Settings > Connections > Connect assistant**: choose Claude Code, ChatGPT/Codex or Grok Build, then run the command shown once in PowerShell. It can read figures, draft scripts, render and ask for approval to post. Only you can approve. See [INTEGRATIONS.md](INTEGRATIONS.md).
 
 ## Good to know
 

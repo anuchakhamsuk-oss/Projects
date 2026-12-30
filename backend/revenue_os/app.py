@@ -12,7 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.exc import IntegrityError
 
 from . import __version__
-from .api import business, system
+from .api import assistant, business, system
 from .api.deps import COOKIE
 from .config import Config
 from .core import auth, events, maintenance
@@ -75,7 +75,7 @@ def create_app(config: Config, *, start_workers: bool = True) -> FastAPI:
         if path.startswith("/api/"):
             if request.method not in ("GET", "HEAD") and request.headers.get("x-revenue-os") != "1":
                 return JSONResponse({"detail": "request refused"}, 403)
-            if path not in PUBLIC:
+            if path not in PUBLIC and not path.startswith(assistant.PREFIX):  # that route checks its own token
                 def signed_in() -> bool:
                     with db.session(readonly=True) as s:
                         return auth.valid_session(s, request.cookies.get(COOKIE))
@@ -111,6 +111,7 @@ def create_app(config: Config, *, start_workers: bool = True) -> FastAPI:
     app.include_router(business.oauth_public)
     app.include_router(system.router)
     app.include_router(business.router)
+    app.include_router(assistant.router)
 
     @app.websocket("/api/live")
     async def live(ws: WebSocket):

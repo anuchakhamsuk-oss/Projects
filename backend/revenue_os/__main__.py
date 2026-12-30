@@ -1,4 +1,4 @@
-"""Command line: serve, supervise, stop, status, backup, restore, doctor, reset-password."""
+"""Command line: serve, supervise, stop, status, backup, restore, doctor, reset-password, mcp."""
 
 from __future__ import annotations
 
@@ -215,8 +215,8 @@ def doctor() -> int:
 
 def main() -> int:
     p = argparse.ArgumentParser(prog="revenue-os")
-    p.add_argument("command", choices=["serve", "supervise", "stop", "status", "backup", "restore", "doctor", "reset-password", "version"])
-    p.add_argument("file", nargs="?")
+    p.add_argument("command", choices=["serve", "supervise", "stop", "status", "backup", "restore", "doctor", "reset-password", "mcp", "version"])
+    p.add_argument("file", nargs="?", help="backup file for restore, assistant name for mcp")
     a = p.parse_args()
     match a.command:
         case "serve":
@@ -241,6 +241,12 @@ def main() -> int:
             if not a.file:
                 p.error("restore needs a backup file")
             return restore(a.file)
+        case "mcp":
+            from .mcp_server import run
+
+            if not a.file:
+                p.error("mcp needs the assistant name shown in Settings > Connections")
+            return run(a.file)
         case "doctor":
             return doctor()
         case "reset-password":
