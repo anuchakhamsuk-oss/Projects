@@ -1,0 +1,22 @@
+# secrets & private data - never commit
+.env
+*.key
+*.pem
+data/
+*.db
+*.db-*
+secrets.enc
+# python
+__pycache__/
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# node / tauri
+node_modules/
+frontend/dist/
+backend/revenue_os/web/
+frontend/src-tauri/target/
+frontend/src-tauri/gen/
+test-results/
+playwright-report/

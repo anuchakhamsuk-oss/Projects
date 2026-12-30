@@ -1,0 +1,42 @@
+name: Desktop installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}\target-desktop
+    defaults:
+      run:
+        working-directory: frontend/src-tauri
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ${{ env.CARGO_TARGET_DIR }}
+          key: desktop-${{ runner.os }}-${{ hashFiles('frontend/src-tauri/Cargo.lock') }}
+      - run: cargo test --locked
+      - run: npx --yes "@tauri-apps/cli@2.13.1" build --bundles nsis -- --locked
+      # Unsigned: SmartScreen warns until a code-signing certificate is set up.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: revenue-os-desktop-installer
+          path: ${{ env.CARGO_TARGET_DIR }}\release\bundle\nsis\*.exe
+          if-no-files-found: error

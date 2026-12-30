@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Revenue OS</title>
+  <link rel="stylesheet" href="splash.css">
+  <script src="splash.js" defer></script>
+</head>
+<body>
+  <main>
+    <img src="mark.svg" width="72" height="72" alt="">
+    <h1>Revenue OS</h1>
+    <div class="bar" aria-hidden="true"></div>
+    <div id="text" role="status" aria-live="polite">
+      <section lang="th">
+        <p class="wait">กำลังเชื่อมต่อกับระบบในเครื่องนี้</p>
+        <div class="steps">
+          <p>ระบบเบื้องหลังยังไม่ทำงาน</p>
+          <ol>
+            <li>เปิดเมนู Start แล้วเลือก Revenue OS Dashboard</li>
+            <li>ถ้ายังไม่เปิด ให้รัน scripts\windows\install.ps1 อีกครั้ง</li>
+            <li>ดูสาเหตุได้ที่ %LOCALAPPDATA%\RevenueOS\logs</li>
+          </ol>
+          <p>ไม่ต้องปิดหน้าต่างนี้ เมื่อระบบพร้อมจะเปิดให้เอง</p>
+        </div>
+      </section>
+      <section lang="en">
+        <p class="wait">Connecting to the system on this computer</p>
+        <div class="steps">
+          <p>The background system is not running.</p>
+          <ol>
+            <li>Open the Start menu and choose Revenue OS Dashboard.</li>
+            <li>If it still does not open, run scripts\windows\install.ps1 again.</li>
+            <li>The cause is recorded in %LOCALAPPDATA%\RevenueOS\logs.</li>
+          </ol>
+          <p>Leave this window open. The dashboard appears once the system is ready.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

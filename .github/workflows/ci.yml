@@ -1,0 +1,200 @@
+name: CI
+
+on:
+  push:
+    branches: ["claude/**", "Projects"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - name: Install ffmpeg (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install ffmpeg (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ffmpeg -y --no-progress
+      - run: python -m pip install -e "backend[dev]"
+      - run: ruff check backend
+      - run: python -m pytest
+        working-directory: backend
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -e "backend[dev]"
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: npm run e2e
+        working-directory: frontend
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+  windows-install:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Windows PowerShell 5.1, the version every Windows 10/11 PC has.
+        shell: powershell
+    env:
+      APP: ${{ github.workspace }}\scripts\windows
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Parse all scripts
+        run: |
+          $failed = $false
+          Get-ChildItem "$env:APP\*.ps1" | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            foreach ($e in $errors) { $failed = $true; Write-Host "$($e.Extent.File):$($e.Extent.StartLineNumber) $($e.Message)" }
+          }
+          if ($failed) { throw 'Syntax errors found.' }
+      - name: Install
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File "$env:APP\install.ps1"
+      - name: Health and dashboard
+        run: |
+          $h = Invoke-RestMethod http://127.0.0.1:8765/api/health
+          if ($h.app -ne 'revenue-os' -or -not $h.ok) { throw "Bad health answer: $($h | ConvertTo-Json)" }
+          $page = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8765/
+          if ($page.Content -notmatch '<script') { throw 'The dashboard is not served.' }
+          & "$env:LOCALAPPDATA\Programs\RevenueOS\scripts\status.ps1"
+      - name: Scheduled task and shortcut
+        run: |
+          $t = Get-ScheduledTask -TaskName 'RevenueOS Backend'
+          # Informational: whether an "interactive only" task can run depends on the runner's logon session.
+          Write-Host "Task state: $($t.State) (Running means the backend was started through the task)"
+          $s = $t.Settings
+          $checks = [ordered]@{
+            'pythonw'            = $t.Actions[0].Execute -like '*\venv\Scripts\pythonw.exe'
+            'arguments'          = $t.Actions[0].Arguments -eq '-m revenue_os supervise'
+            'logon trigger'      = $t.Triggers[0].CimClass.CimClassName -eq 'MSFT_TaskLogonTrigger'
+            'limited'            = "$($t.Principal.RunLevel)" -eq 'Limited'
+            'no time limit'      = $s.ExecutionTimeLimit -eq 'PT0S'
+            'starts on battery'  = -not $s.DisallowStartIfOnBatteries
+            'stays on battery'   = -not $s.StopIfGoingOnBatteries
+            'single instance'    = "$($s.MultipleInstances)" -eq 'IgnoreNew'
+            'shortcut'           = Test-Path (Join-Path ([Environment]::GetFolderPath('Programs')) 'Revenue OS Dashboard.lnk')
+          }
+          $checks.GetEnumerator() | ForEach-Object { Write-Host "$($_.Key): $($_.Value)" }
+          if ($checks.Values -contains $false) { throw 'The task or shortcut is not set up as expected.' }
+      - name: Supervisor restarts a killed backend
+        run: |
+          function Get-Serve { @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match '-m\s+revenue_os\s+serve' -and $_.Name -like 'python*' }) }
+          $before = Get-Serve
+          if (-not $before) { throw 'No backend process found.' }
+          $before | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          $deadline = (Get-Date).AddSeconds(90)
+          do {
+            Start-Sleep -Seconds 1
+            $healthy = $false
+            try { $healthy = (Invoke-RestMethod -TimeoutSec 3 http://127.0.0.1:8765/api/health).ok } catch { }
+            $new = @(Get-Serve | Where-Object { $before.ProcessId -notcontains $_.ProcessId })
+          } until (($healthy -and $new) -or (Get-Date) -gt $deadline)
+          if (-not ($healthy -and $new)) { throw 'The backend was not restarted.' }
+          Write-Host "Killed $($before.ProcessId -join ', '); running again as $($new.ProcessId -join ', ')."
+      - name: Stop, start, backup, restore
+        run: |
+          $scripts = "$env:LOCALAPPDATA\Programs\RevenueOS\scripts"
+          function Run($name, $expected, $more = @()) {
+            powershell -NoProfile -ExecutionPolicy Bypass -File "$scripts\$name.ps1" @more
+            if ($LASTEXITCODE -ne $expected) { throw "$name.ps1 returned $LASTEXITCODE, expected $expected" }
+          }
+          Run stop 0
+          Run status 1
+          Run start 0
+          Run status 0
+          Run backup 0
+          $file = Get-ChildItem "$env:LOCALAPPDATA\RevenueOS\backups\*.db" | Sort-Object LastWriteTime | Select-Object -Last 1
+          if (-not $file) { throw 'No backup file was made.' }
+          Run restore 0 @('-File', $file.Name, '-Force')
+          Run status 0
+          $global:LASTEXITCODE = 0
+      - name: Upgrade in place
+        run: |
+          $before = @(Get-ChildItem "$env:LOCALAPPDATA\RevenueOS\backups\*.db").Count
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:APP\install.ps1"
+          if ($LASTEXITCODE -ne 0) { throw 'The upgrade failed.' }
+          if (@(Get-ChildItem "$env:LOCALAPPDATA\RevenueOS\backups\*.db").Count -le $before) { throw 'The upgrade did not back up the database.' }
+          if (-not (Invoke-RestMethod http://127.0.0.1:8765/api/health).ok) { throw 'Not healthy after the upgrade.' }
+      - name: Uninstall keeps the data
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\RevenueOS\scripts\uninstall.ps1"
+          if ($LASTEXITCODE -ne 0) { throw 'The uninstall failed.' }
+          if (Test-Path "$env:LOCALAPPDATA\Programs\RevenueOS") { throw 'Program files were left behind.' }
+          if (Get-ScheduledTask -TaskName 'RevenueOS Backend' -ErrorAction SilentlyContinue) { throw 'The task was left behind.' }
+          if (-not (Test-Path "$env:LOCALAPPDATA\RevenueOS\revenue_os.db")) { throw 'The data was removed.' }
+          $answered = $false
+          try { [void](Invoke-RestMethod -TimeoutSec 3 http://127.0.0.1:8765/api/health); $answered = $true } catch { }
+          if ($answered) { throw 'The backend is still running.' }
+      - name: Show logs
+        if: failure()
+        run: Get-ChildItem "$env:LOCALAPPDATA\RevenueOS\logs" -File -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 80 }
