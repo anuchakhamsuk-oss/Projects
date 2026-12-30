@@ -106,7 +106,7 @@ def next_actions(s: Session, limit: int = 12) -> list[dict]:
         exp = round(lead.value * WIN_RATE[lead.stage])
         if lead.next_action_at and lead.next_action_at <= t:
             late = (t - lead.next_action_at).days
-            add("follow_up", f"Follow up with {lead.business}" + (f" ({late} days late)" if late else ""),
+            add("follow_up", f"Follow up with {lead.business}" + (f" ({late} day{'s' if late > 1 else ''} late)" if late else ""),
                 f"ติดตาม {lead.business}" + (f" (เลยกำหนด {late} วัน)" if late else ""), "/crm", value=exp, minutes=15, urgency=min(2.5, 1.5 + late / 10), engine="agency")
         elif lead.stage == "new" and lead.score >= 45:
             add("first_contact", f"Contact {lead.business} (score {lead.score})", f"ติดต่อ {lead.business} (คะแนน {lead.score})", "/crm", value=exp, minutes=20, urgency=1.1, engine="agency")
@@ -117,10 +117,10 @@ def next_actions(s: Session, limit: int = 12) -> list[dict]:
         add("deliver", f"Send {n} paid digital order{'s' if n > 1 else ''}", f"ส่งสินค้าดิจิทัลที่ชำระแล้ว {n} รายการ", "/products", value=v, minutes=3 * n, urgency=2.5, engine="digital")
     n, v = s.execute(select(func.count(ShopOrder.id), func.coalesce(func.sum(ShopOrder.amount), 0)).where(ShopOrder.status == "to_ship")).one()
     if n:
-        add("ship", f"Ship {n} shop order{'s' if n > 1 else ''}", f"จัดส่งคำสั่งซื้อ {n} รายการ", "/products", value=v, minutes=5 * n, urgency=2.4, engine="ecommerce")
+        add("ship", f"Ship {n} shop order{'s' if n > 1 else ''}", f"จัดส่งคำสั่งซื้อ {n} รายการ", "/research?tab=shop", value=v, minutes=5 * n, urgency=2.4, engine="ecommerce")
     for p in shop_products(s):
         if p["reorder_qty"] and p["status"] == "active" and (p["days_left"] is None or p["days_left"] <= p["lead_days"]):
-            add("restock", f"Reorder {p['reorder_qty']} × {p['name']}", f"สั่ง {p['name']} เพิ่ม {p['reorder_qty']} ชิ้น", "/products",
+            add("restock", f"Reorder {p['reorder_qty']} × {p['name']}", f"สั่ง {p['name']} เพิ่ม {p['reorder_qty']} ชิ้น", "/research?tab=shop",
                 value=max(0, p["unit_profit"] * p["reorder_qty"]), minutes=15, urgency=1.6, engine="ecommerce")
     n = s.scalar(select(func.count(ContentItem.id)).where(ContentItem.status.in_(("idea", "scripted"))))
     if n:

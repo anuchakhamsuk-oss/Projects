@@ -264,7 +264,7 @@ def rule_engine_priority(r: Run) -> None:
         if new == cur:
             continue
         en, th = finance.ENGINES[g["key"]]
-        r.propose(rule="engine_priority", subject=f"parameter:{key}", name=en, field="value", before=cur, after=new, approval=True,
+        r.propose(rule="engine_priority", subject=f"parameter:{key}", name=en, name_th=th, field="value", before=cur, after=new, approval=True,
                   why={"en": f"{en} earned {g['revenue'] / 100:,.0f} THB against {g['expense'] / 100:,.0f} THB of costs in 60 days",
                        "th": f"{th} มีรายได้ {g['revenue'] / 100:,.0f} บาท เทียบกับต้นทุน {g['expense'] / 100:,.0f} บาท ใน 60 วัน"},
                   evidence={"revenue_satang": g["revenue"], "expense_satang": g["expense"], "days": 60},
@@ -303,7 +303,7 @@ def run(s: Session) -> dict:
         s.add(d)
         s.flush()
         if x.get("approval") or not autonomy:
-            approvals.request(s, "decision.apply", f"{x['name']}: {x['why']['en']}", f"{x['name']}: {x['why']['th']}",
+            approvals.request(s, "decision.apply", f"{x['name']}: {x['why']['en']}", f"{x.get('name_th', x['name'])}: {x['why']['th']}",
                               {"decision_id": d.id, "change": d.change}, by="decision-engine", risk="medium")
         else:
             apply(s, d, "decision-engine")

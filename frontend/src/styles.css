@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Anuphan Variable', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --color-ground: #0d1316;
+  --color-panel: #121a1d;
+  --color-raised: #19242a;
+  --color-hover: #1e2b31;
+  --color-line: #223036;
+  --color-line-strong: #34464d;
+  --color-ink: #e9efec;
+  --color-dim: #a3b1ae;
+  --color-faint: #82918e;
+  --color-accent: #8fd3b6;
+  --color-accent-ink: #0b1a15;
+  --color-good: #54c96a;
+  --color-warn: #fbb315;
+  --color-serious: #f18a59;
+  --color-bad: #f07a78;
+  --color-demo: #d9b8f0;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+}
+
+@layer base {
+  html { background: var(--color-ground); color: var(--color-ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; }
+  body { margin: 0; min-height: 100dvh; }
+  /* Thai vowels and tone marks need more vertical room than Latin. */
+  :lang(th) { line-height: 1.6; }
+  h1, h2, h3 { text-wrap: balance; }
+  button:not(:disabled), [role='button'], summary, select { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  ::selection { background: #2f5a4b; }
+  * { scrollbar-width: thin; scrollbar-color: var(--color-line-strong) transparent; }
+  input, select, textarea { font: inherit; color: inherit; }
+  input[type='date'], input[type='datetime-local'] { color-scheme: dark; }
+}
+
+@layer components {
+  .field {
+    width: 100%; border: 1px solid var(--color-line-strong); border-radius: var(--radius-md); background: var(--color-ground);
+    padding: 7px 10px; min-height: 36px;
+    &::placeholder { color: var(--color-faint); }
+    &:hover { border-color: var(--color-faint); }
+    &:focus { outline: 2px solid var(--color-accent); outline-offset: -1px; }
+    &[aria-invalid='true'] { border-color: var(--color-bad); }
+  }
+  .num { font-variant-numeric: tabular-nums; }
+  .skeleton { background: linear-gradient(90deg, var(--color-raised), var(--color-hover), var(--color-raised)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: var(--radius-md); }
+}
+
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

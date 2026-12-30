@@ -11,12 +11,13 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from ..config import config
-from ..core.db import Base, DemoScoped
+from ..core.db import Base, DemoScoped, utcnow
 from ..engines import decisions, experiments
 from ..models import (
     Account,
     AffiliateProduct,
     ContentItem,
+    DigitalOrder,
     DigitalProduct,
     FeedSource,
     Publication,
@@ -75,6 +76,8 @@ def seed(s: Session) -> dict:
             s.flush()
             views = int(math.exp(rnd.gauss(math.log(scale), 0.35)) * (1.7 if i % 2 else 1) * (1.3 if topic == a.strategy["topics"][0] else 1))
             for age, share in ((3, 0.6), (7, 1.0), (14, 1.2)):
+                if when.date() + timedelta(days=age) > today:
+                    continue
                 publishing.save_content_metric(s, p.id, when.date() + timedelta(days=age), {"views": int(views * share), "likes": int(views * share * 0.05),
                                                                                             "comments": int(views * share * 0.006), "shares": int(views * share * 0.01)}, "demo")
             n += 1
@@ -104,7 +107,10 @@ def seed(s: Session) -> dict:
     s.add(dp)
     s.flush()
     for d in range(55, 0, -5):
-        finance.post(s, kind="revenue", amount=dp.price, engine="digital", category="product", day=today - timedelta(days=d), source="digital", external_ref=f"DEMO-{d}")
+        s.add(DigitalOrder(product_id=dp.id, order_ref=f"DEMO-{d}", buyer_name=f"Demo ลูกค้า {d}", amount=dp.price, status="delivered", license_key=f"DEMO-{d:04d}",
+                           created_at=utcnow() - timedelta(days=d)))
+        finance.post(s, kind="revenue", amount=dp.price, engine="digital", category="product", day=today - timedelta(days=d), source="digital", external_ref=f"DEMO-{d}",
+                     description=dp.name)
     for d in (62, 32, 2):
         finance.post(s, kind="expense", amount=45000, engine="general", category="internet", day=today - timedelta(days=d), description="Demo ค่าอินเทอร์เน็ต")
         finance.post(s, kind="expense", amount=60000, engine="social", category="equipment", day=today - timedelta(days=d), description="Demo อุปกรณ์ถ่ายทำ")

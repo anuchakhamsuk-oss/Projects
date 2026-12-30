@@ -8,6 +8,7 @@ import tempfile
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, Response
@@ -15,6 +16,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import func, select
 
 from ..business import accounts, commerce, content, crm, finance, imports, media, oauth, publishing, radar, writer
+from ..config import config
 from ..core import audit, queue, settings
 from ..core.db import to_dict, utcnow
 from ..core.safety import check_url, clean_text, inside, looks_like_injection
@@ -146,7 +148,7 @@ def platforms():
 
 @router.get("/accounts")
 def account_list(s: DB, days: int = 30):
-    since = finance.today() - timedelta(days=max(7, min(days, 366)))
+    since = finance.today() - timedelta(days=max(7, min(days, 366)) - 1)
     money = {r["key"]: r for r in finance.by_account(s, since, finance.today())}
     pubs = dict(s.execute(select(Publication.account_id, func.count(Publication.id)).where(
         Publication.status == "published", Publication.published_at > utcnow() - timedelta(days=days)).group_by(Publication.account_id)).all())
@@ -288,8 +290,9 @@ def growth(s: DB, days: int = 90):
         posts.append({"id": p.id, "title": c.title, "topic": c.topic, "format": c.format, "account": a.name, "account_id": a.id, "platform": a.platform, "url": p.url,
                       "published_at": p.published_at.isoformat(), "views": m.views if m else None, "likes": m.likes if m else None, "comments": m.comments if m else None,
                       "shares": m.shares if m else None, "ctr_pct": m.ctr_pct if m else None, "avg_view_pct": m.avg_view_pct if m else None, "as_of": m.day.isoformat() if m else None})
+    tz = ZoneInfo(config.timezone)
     for o in decisions.observations(s, days):
-        slots.setdefault((o["at"].astimezone().weekday(), o["hour"]), []).append(o["views"])
+        slots.setdefault((o["at"].astimezone(tz).weekday(), o["hour"]), []).append(o["views"])
     return {"accounts": [{"id": a.id, "name": a.name, "platform": a.platform, "series": series.get(a.id, [])} for a in s.scalars(select(Account).where(Account.status == "active"))],
             "posts": sorted(posts, key=lambda x: -(x["views"] or -1)),
             "slots": [{"weekday": k[0], "hour": k[1], "posts": len(v), "avg_views": round(sum(v) / len(v))} for k, v in slots.items()]}
