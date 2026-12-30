@@ -103,6 +103,15 @@ def test_thai_wrap_never_splits_a_syllable_mark():
     assert not any("\u0e30" <= x[0] <= "\u0e3a" or "\u0e47" <= x[0] <= "\u0e4e" for x in lines)
 
 
+def test_video_text_uses_the_bundled_font():
+    ass = media.build_ass([{"kind": "point", "text": "ข้อ 1 ถอดปลั๊ก", "seconds": 3}, {"kind": "point", "text": "3 ครั้ง", "seconds": 3}], "9:16", "ink")
+    bundled = b"".join(f.read_bytes() for f in media.FONTS.glob("*.ttf"))
+    for line in ass.splitlines():
+        if line.startswith("Style: "):
+            assert line.split(",")[1].encode("utf-16-be") in bundled  # otherwise libass quietly uses a system font
+    assert "}ถอดปลั๊ก" in ass and "}3 ครั้ง" in ass  # the numeral is drawn once; the owner's own numbers stay
+
+
 def test_quality_gate(db, cfg):
     with db.session() as s:
         c = content.create(s, {"topic": "สวน", "brief": {}})
@@ -157,8 +166,8 @@ def test_real_render_and_inbox_import(db, cfg, drain, tmp_path):
 class Web:
     """A fake platform. `who` is the channel the token really belongs to."""
 
-    def __init__(self, monkeypatch, who=UC1, final=200):
-        self.calls, self.who, self.final = [], who, final
+    def __init__(self, monkeypatch, who=UC1, final=200, privacy="public"):
+        self.calls, self.who, self.final, self.privacy = [], who, final, privacy
         monkeypatch.setattr(base, "http", lambda: httpx.Client(transport=httpx.MockTransport(self.handle)))
         import revenue_os.connectors.platforms as p
         monkeypatch.setattr(p, "http", base.http)
@@ -173,7 +182,7 @@ class Web:
             return httpx.Response(200, headers={"location": "https://upload.example/session"})
         if self.final == "drop":
             raise httpx.ReadTimeout("lost")
-        return httpx.Response(self.final, json={"id": "vid1"} if self.final == 200 else {"error": {"message": "quota"}})
+        return httpx.Response(self.final, json={"id": "vid1", "status": {"privacyStatus": self.privacy}} if self.final == 200 else {"error": {"message": "quota"}})
 
 
 def connect(app, a):
@@ -202,6 +211,17 @@ def test_api_publish_needs_approval_and_happens_once(app, client, db, cfg, drain
     p = ok(client.get("/api/publications"))[0]
     assert (p["status"], p["external_id"]) == ("published", "vid1")
     assert web.calls.count("PUT /session") == 1
+
+
+def test_video_the_platform_keeps_private_is_reported(app, db, cfg, drain, monkeypatch):
+    Web(monkeypatch, privacy="private")
+    with db.session() as s:
+        a = make_account(s, auto_publish=True)
+        connect(app, a)
+        publishing.queue_post(s, make_content(s, cfg).id, [a.id])
+    drain()
+    with db.session() as s:
+        assert s.scalar(select(Alert).where(Alert.code == "publish_not_public"))
 
 
 def test_wrong_channel_is_never_published_to(app, client, db, cfg, drain, monkeypatch):

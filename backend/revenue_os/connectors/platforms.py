@@ -83,8 +83,9 @@ class YouTube(Connector):
                     last = sent + len(data) >= size
                     headers = {**_auth(token), "Content-Range": f"bytes {sent}-{sent + len(data) - 1}/{size}"}
                     if last:
-                        vid = _commit(lambda d=data, h=headers: c.put(session, content=d, headers=h))["id"]
-                        return {"id": vid, "url": f"https://www.youtube.com/watch?v={vid}"}
+                        done = _commit(lambda d=data, h=headers: c.put(session, content=d, headers=h))
+                        return {"id": done["id"], "url": f"https://www.youtube.com/watch?v={done['id']}",
+                                "visibility": done.get("status", {}).get("privacyStatus")}
                     r = c.put(session, content=data, headers=headers)
                     if r.status_code != 308:
                         ok(r)

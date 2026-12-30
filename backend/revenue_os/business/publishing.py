@@ -134,6 +134,9 @@ def publish_job(ctx):
         raise
     with ctx.session() as s:
         mark_published(s, s.get(Publication, pid), res["url"], res["id"], actor="system")
+        if res.get("visibility") not in (None, "public"):  # "published" must not hide a video nobody can see
+            raise_alert(s, "publish_not_public", f"{a.name}: the video was uploaded but is {res['visibility']}",
+                        f"{a.name}: อัปโหลดแล้ว แต่วิดีโอยังไม่เป็นสาธารณะ ({res['visibility']})", detail=res["url"], key=str(pid))
     return res
 
 

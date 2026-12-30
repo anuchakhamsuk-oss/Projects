@@ -114,6 +114,12 @@ def _esc(s: str) -> str:
     return s.replace("\\", "＼").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
+# The family name stored in the bundled file. A name that does not match makes libass fall back to a system font.
+SEMIBOLD = "IBM Plex Sans Thai SmBld"
+# ASS font sizes measure ascent + descent, which is 1.65 em in this family. Layout below works in em.
+ASS_EM = 1.65
+
+
 def build_ass(sections: list[dict], aspect: str, theme: str, brand: str = "") -> str:
     w, h = SIZES[aspect]
     _, fg, accent = THEMES[theme]
@@ -124,10 +130,10 @@ def build_ass(sections: list[dict], aspect: str, theme: str, brand: str = "") ->
            "[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,"
            "Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding"]
     for name, font, size, col, bold, align, mv in (
-            ("Hook", "IBM Plex Sans Thai SemiBold", big, fg, 0, 4, 0), ("Body", "IBM Plex Sans Thai SemiBold", body, fg, 0, 4, 0),
-            ("Num", "IBM Plex Sans Thai SemiBold", int(big * 1.7), accent, 0, 4, 0),
+            ("Hook", SEMIBOLD, big, fg, 0, 4, 0), ("Body", SEMIBOLD, body, fg, 0, 4, 0),
+            ("Num", SEMIBOLD, int(big * 1.7), accent, 0, 4, 0),
             ("Brand", "IBM Plex Sans Thai", small, accent, 0, 1, int(h * 0.06))):
-        out.append(f"Style: {name},{font},{size},{_color(col)},{_color(accent)},&H00000000,&H00000000,{bold},0,0,0,100,100,0,0,1,0,0,"
+        out.append(f"Style: {name},{font},{round(size * ASS_EM)},{_color(col)},{_color(accent)},&H00000000,&H00000000,{bold},0,0,0,100,100,0,0,1,0,0,"
                    f"{align},{margin},{margin},{mv},1")
     out.append("\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text")
 
@@ -139,12 +145,14 @@ def build_ass(sections: list[dict], aspect: str, theme: str, brand: str = "") ->
         end, kind = t + s["seconds"], s["kind"]
         size, style = (big, "Hook") if kind in ("hook", "cta") else (body, "Body")
         text = _esc(s["text"])
+        if kind in ("point", "step"):  # the large numeral already says which one this is
+            text = re.sub(rf"^(ข้อ|ขั้นที่|Number|Step) {n + 1}:? ", "", text)
         lines = wrap(text, (w - 2 * margin) / size)
         lh, y = int(size * 1.42), int(h * 0.46)
         top = y - lh * len(lines) // 2
         if kind in ("point", "step"):
             n += 1
-            ev(t, end, "Num", f"{{\\an7\\pos({margin},{max(int(h * 0.08), top - int(big * 2.7))})\\fad(160,120)}}{n}")
+            ev(t, end, "Num", f"{{\\an7\\pos({margin},{max(int(h * 0.08), top - int(big * 2.5))})\\fad(160,120)}}{n}")
         for i, line in enumerate(lines):
             ly, d = top + i * lh, 60 * i
             ev(t, end, style, f"{{\\an7\\move({margin},{ly + 26},{margin},{ly},{d},{d + 260})\\fad({180 + d},120)}}{line}")

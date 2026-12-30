@@ -147,5 +147,8 @@ def seed(s: Session) -> dict:
     experiments.record(s, e, 0, 900, 41)
     experiments.record(s, e, 1, 880, 58)
     content.create(s, {"topic": "เมนูประหยัด", "format": "list", "brief": {"points": ["ไข่ 2 ฟองทำได้ 3 เมนู", "ผักตลาดเช้าราคาถูกกว่า", "แบ่งหมูเป็นมื้อก่อนแช่แข็ง"], "audience": "คนอยู่หอ"}})
+    s.flush()
+    for a, _, _ in accs:
+        (a.health, a.health_detail), a.health_checked_at = accounts.assess(s, a), utcnow()
     r = decisions.run(s)
     return {"posts": n, "accounts": len(accs), "decisions": len(r["decisions"]), "check": s.scalar(select(Account.id).limit(1)) is not None}
