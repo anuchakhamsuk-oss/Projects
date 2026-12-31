@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 from datetime import timedelta
 
@@ -101,6 +102,30 @@ def test_thai_wrap_never_splits_a_syllable_mark():
     assert "".join(lines) == text
     assert len(lines) > 2
     assert not any("\u0e30" <= x[0] <= "\u0e3a" or "\u0e47" <= x[0] <= "\u0e4e" for x in lines)
+
+
+def test_thai_wrap_breaks_where_a_reader_would_pause():
+    assert media.wrap("งานไหนกินเวลาคุณที่สุด คอมเมนต์ไว้ เดี๋ยวบอกวิธีทำ", 10)[0] == "งานไหนกินเวลาคุณที่สุด"
+    assert media.wrap("3 งานในร้าน ที่ไม่ควรทำมือแล้ว", 8) == ["3 งานในร้าน", "ที่ไม่ควรทำมือแล้ว"]
+    for em in (4, 6, 9, 14):
+        for text in ("อยากเห็นตัวอย่างกับร้านคุณ พิมพ์ว่า ตัวอย่าง", "คำถามเดิม ๆ วันละ 20 คน คนละ 3 นาที", "https://example.com/a-very-long-address/that-never-ends"):
+            lines = media.wrap(text, em)
+            assert all(media._width(x) <= em + 1e-6 for x in lines), lines
+            assert "".join(lines).replace(" ", "") == text.replace(" ", "")
+            assert not any(x[0] in "ๆ" for x in lines)
+    assert media.wrap("", 9) == []
+
+
+def test_letter_widths_come_from_the_font():
+    assert media._width("\u0e48\u0e34") == 0  # marks above a letter take no room
+    assert media._width("W") > media._width("i") > 0
+    assert 0.5 < media._width("ณ") < 1.1
+
+
+def test_long_text_stays_on_the_screen():
+    ass = media.build_ass([{"kind": "point", "text": "ร้านค้าออนไลน์ขนาดเล็ก " * 17, "seconds": 9}], "9:16", "ink")
+    tops = [int(x.split(",")[1]) for x in re.findall(r"move\(([^)]*)\)", ass)]
+    assert min(tops) > 1920 * 0.12 and max(tops) < 1920 * 0.8
 
 
 def test_video_text_uses_the_bundled_font():

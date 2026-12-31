@@ -3,7 +3,7 @@
 Branch: `claude/zen-mccarthy-ulnhiz`. Read `PROGRESS.md` for the state, `TASKS.md` for the order of work, `docs/DEVELOPMENT.md` for commands.
 
 ## Next step
-1. Open the latest CI run and read each job. If jobs are still queued without a runner, the repository owner should look at the Actions settings and usage of the account.
+1. Open the latest CI run and read each job. Runs can wait in the queue for hours before they get a runner.
 2. Fix failures in `windows-latest` and `windows-install` first: they are the only evidence about Windows.
 3. Then test on the owner's PC with `docs/INSTALL_WINDOWS.md`.
 

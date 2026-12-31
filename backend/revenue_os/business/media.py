@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import uuid
@@ -61,44 +62,102 @@ def probe(config: Config, path: Path) -> dict:
 
 # ---- text layout
 
+@lru_cache(maxsize=1)
+def _advances() -> dict[int, float]:
+    """Real letter widths in em, read from the bundled font (tables head, hhea, hmtx and cmap format 4)."""
+    d = (FONTS / "IBMPlexSansThai-SemiBold.ttf").read_bytes()
+    table = {d[o:o + 4]: struct.unpack_from(">I", d, o + 8)[0] for o in range(12, 12 + 16 * struct.unpack_from(">H", d, 4)[0], 16)}
+    em = struct.unpack_from(">H", d, table[b"head"] + 18)[0]
+    count = struct.unpack_from(">H", d, table[b"hhea"] + 34)[0]
+    cmap = table[b"cmap"]
+    subs = [cmap + struct.unpack_from(">I", d, cmap + 8 + 8 * i)[0] for i in range(struct.unpack_from(">H", d, cmap + 2)[0])]
+    t = next(o for o in subs if struct.unpack_from(">H", d, o)[0] == 4)
+    n = struct.unpack_from(">H", d, t + 6)[0] // 2
+    ends, starts, deltas = (struct.unpack_from(f">{n}H", d, t + o) for o in (14, 16 + 2 * n, 16 + 4 * n))
+    offsets_at = t + 16 + 6 * n
+    out = {}
+    for i in range(n):
+        offset = struct.unpack_from(">H", d, offsets_at + 2 * i)[0]
+        for c in range(starts[i], min(ends[i], 0xFFFE) + 1):
+            g = struct.unpack_from(">H", d, offsets_at + 2 * i + offset + 2 * (c - starts[i]))[0] if offset else c
+            g = (g + deltas[i]) & 0xFFFF if g or not offset else 0
+            out[c] = struct.unpack_from(">H", d, table[b"hmtx"] + 4 * min(g, count - 1))[0] / em
+    return out
+
+
 def _width(s: str) -> float:
-    """Approximate em width; Thai above/below marks take no space."""
-    w = 0.0
-    for c in s:
-        if "\u0e31" == c or "\u0e34" <= c <= "\u0e3a" or "\u0e47" <= c <= "\u0e4e":
-            continue
-        w += 0.3 if c in " .,:;il|!'" else 0.72 if c.isupper() or c in "mwMW" else 0.56
-    return w
+    w = _advances()
+    return sum(w.get(ord(c), 1.0) for c in s)
+
+
+# Loan words the dictionary would cut into pieces.
+LOANWORDS = {"แอฟฟิลิเอต", "แชทบอท", "แชตบอต", "คอมเมนต์", "ออโตเมชัน", "คอนเทนต์", "แพ็กเกจ", "บรอดแคสต์", "คอมมิชชัน", "ออเดอร์",
+             "เดือนละ", "วันละ", "คนละ", "ปีละ", "ชิ้นละ", "คลิปละ"}
+
+
+@lru_cache(maxsize=1)
+def _thai_words():
+    from pythainlp.corpus.common import thai_words
+    from pythainlp.tokenize import word_tokenize
+    from pythainlp.util import dict_trie
+
+    trie = dict_trie(set(thai_words()) | LOANWORDS)
+    return lambda t: word_tokenize(t, engine="newmm", custom_dict=trie)
+
+
+def _tokens(text: str) -> list[tuple[str, float]]:
+    """Words, each with the cost of starting a new line before it. A space is where the writer paused, so it is free."""
+    out: list[tuple[str, float]] = []
+    for phrase in text.split():
+        words = _thai_words()(phrase) if re.search(r"[\u0e00-\u0e7f]", phrase) else [phrase]
+        for i, x in enumerate(words):
+            if i == 0:
+                last = out[-1][0] if out else ""
+                # keep "3 นาที", "LINE OA" and "เดิม ๆ" together
+                tight = last[-1:].isdigit() or (last[-1:].isascii() and last[-1:].isalpha() and x[0].isascii())
+                out.append((" " + x if out else x, 9.0 if x[0] in "ๆฯ" else 0.6 if tight else 0.0))
+            elif x[0] in "ๆฯ!?.,)%" or "\u0e30" <= x[0] <= "\u0e3a" or "\u0e47" <= x[0] <= "\u0e4e":
+                out[-1] = (out[-1][0] + x, out[-1][1])
+            else:
+                out.append((x, 0.35))
+    return out
+
+
+def _cut(word: str, max_em: float) -> list[str]:
+    """One run longer than a line, such as a web address: cut it, never before a Thai mark."""
+    parts = []
+    while _width(word) > max_em:
+        cut = len(word)
+        while cut > 1 and (_width(word[:cut]) > max_em or not re.match(r"[ก-ฮเแโใไ0-9A-Za-z]", word[cut:cut + 1] or "ก")):
+            cut -= 1
+        parts.append(word[:cut])
+        word = word[cut:]
+    return [*parts, word]
 
 
 def wrap(text: str, max_em: float) -> list[str]:
-    """Thai has no spaces between words. Leading vowels (เแโใไ) always start a syllable, so a line may break
-    before one without splitting a syllable; spaces are preferred."""
-    tokens: list[str] = []
-    for word in re.split(r"(\s+)", text.strip()):
-        if not word or word.isspace():
-            if word:
-                tokens.append(" ")
-        elif _width(word) > max_em * 0.5 and re.search(r"[\u0e00-\u0e7f]", word):
-            tokens += [p for p in re.split(r"(?<!^)(?=[เแโใไ])", word) if p]
-        else:
-            tokens.append(word)
-    lines, cur = [], ""
-    for t in tokens:
-        if cur and _width(cur + t) > max_em:
-            lines.append(cur.strip())
-            cur = "" if t == " " else t
-        else:
-            cur += t
-        while _width(cur) > max_em * 1.25:  # one unbreakable run: cut at a consonant, never before a mark
-            cut = len(cur)
-            while cut > 1 and (_width(cur[:cut]) > max_em or not re.match(r"[ก-ฮเแโใไ0-9A-Za-z]", cur[cut:cut + 1] or "ก")):
-                cut -= 1
-            lines.append(cur[:cut])
-            cur = cur[cut:]
-    if cur.strip():
-        lines.append(cur.strip())
-    return lines
+    """Balanced lines that break at the writer's spaces, else between words, and never wider than max_em."""
+    toks = [(x, c if i == 0 else 1.0) for t, c in _tokens(text) for i, x in enumerate(_cut(t, max_em))]
+    best: list[tuple[float, int]] = [(0.0, 0)]  # cost of the text up to here, and where its last line starts
+    for end in range(1, len(toks) + 1):
+        options, line = [], ""
+        for start in range(end - 1, -1, -1):
+            line = toks[start][0] + line
+            wide = _width(line.strip())
+            if wide > max_em and start < end - 1:
+                break
+            slack = (1 - min(1, wide / max_em)) ** 2 * (0.5 if end == len(toks) else 1)
+            # Joining the tail of one phrase to the head of the next reads worse than one more line.
+            split = (start and toks[start][1] > 0) or (end < len(toks) and toks[end][1] > 0)
+            mixed = 0.9 if split and any(c == 0 for _, c in toks[start + 1:end]) else 0
+            options.append((best[start][0] + 0.35 + slack + mixed + (toks[start][1] if start else 0), start))
+        best.append(min(options))
+    lines, end = [], len(toks)
+    while end:
+        start = best[end][1]
+        lines.append("".join(x for x, _ in toks[start:end]).strip())
+        end = start
+    return lines[::-1]
 
 
 def _ts(t: float) -> str:
@@ -118,12 +177,14 @@ def _esc(s: str) -> str:
 SEMIBOLD = "IBM Plex Sans Thai SmBld"
 # ASS font sizes measure ascent + descent, which is 1.65 em in this family. Layout below works in em.
 ASS_EM = 1.65
+THAI_COUNT = ("", "หนึ่ง", "สอง", "สาม", "สี่", "ห้า", "หก", "เจ็ด", "แปด", "เก้า", "สิบ")
 
 
 def build_ass(sections: list[dict], aspect: str, theme: str, brand: str = "") -> str:
     w, h = SIZES[aspect]
     _, fg, accent = THEMES[theme]
-    big, body, small = int(min(w, h) * 0.088), int(min(w, h) * 0.066), int(min(w, h) * 0.034)
+    tall = h > w
+    big, body, small = (int(min(w, h) * x) for x in ((0.125, 0.098, 0.04) if tall else (0.088, 0.066, 0.034)))
     margin = int(w * 0.09)
     total = sum(s["seconds"] for s in sections)
     out = [f"[Script Info]\nScriptType: v4.00+\nPlayResX: {w}\nPlayResY: {h}\nWrapStyle: 2\nScaledBorderAndShadow: yes\n",
@@ -132,7 +193,8 @@ def build_ass(sections: list[dict], aspect: str, theme: str, brand: str = "") ->
     for name, font, size, col, bold, align, mv in (
             ("Hook", SEMIBOLD, big, fg, 0, 4, 0), ("Body", SEMIBOLD, body, fg, 0, 4, 0),
             ("Num", SEMIBOLD, int(big * 1.7), accent, 0, 4, 0),
-            ("Brand", "IBM Plex Sans Thai", small, accent, 0, 1, int(h * 0.06))):
+            # At the top: the apps cover the bottom of the screen with their own buttons and caption.
+            ("Brand", "IBM Plex Sans Thai", small, accent, 0, 7, int(h * 0.08))):
         out.append(f"Style: {name},{font},{round(size * ASS_EM)},{_color(col)},{_color(accent)},&H00000000,&H00000000,{bold},0,0,0,100,100,0,0,1,0,0,"
                    f"{align},{margin},{margin},{mv},1")
     out.append("\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text")
@@ -146,16 +208,19 @@ def build_ass(sections: list[dict], aspect: str, theme: str, brand: str = "") ->
         size, style = (big, "Hook") if kind in ("hook", "cta") else (body, "Body")
         text = _esc(s["text"])
         if kind in ("point", "step"):  # the large numeral already says which one this is
-            text = re.sub(rf"^(ข้อ|ขั้นที่|Number|Step) {n + 1}:? ", "", text)
-        lines = wrap(text, (w - 2 * margin) / size)
+            text = re.sub(rf"^((ข้อ|ขั้นที่|Number|Step) {n + 1}|{THAI_COUNT[n + 1] if n + 1 < len(THAI_COUNT) else 'ข้อ'}):? ", "", text)
+        while len(lines := wrap(text, (w - 2 * margin) / size)) * size * 1.42 > h * 0.42 and size > body // 2:
+            size = int(size * 0.92)  # long text gets smaller instead of running off the screen
         lh, y = int(size * 1.42), int(h * 0.46)
         top = y - lh * len(lines) // 2
+        if kind == "hook":
+            ev(t, end, "Num", f"{{\\an7\\pos({margin},{top - int(big * 0.55)})\\fad(160,120)\\p1}}m 0 0 l {big * 2} 0 l {big * 2} {big // 9} l 0 {big // 9}")
         if kind in ("point", "step"):
             n += 1
             ev(t, end, "Num", f"{{\\an7\\pos({margin},{max(int(h * 0.08), top - int(big * 2.5))})\\fad(160,120)}}{n}")
         for i, line in enumerate(lines):
             ly, d = top + i * lh, 60 * i
-            ev(t, end, style, f"{{\\an7\\move({margin},{ly + 26},{margin},{ly},{d},{d + 260})\\fad({180 + d},120)}}{line}")
+            ev(t, end, style, f"{{\\fs{round(size * ASS_EM)}\\an7\\move({margin},{ly + 26},{margin},{ly},{d},{d + 260})\\fad({180 + d},120)}}{line}")
         t = end
     if brand:
         ev(0, total, "Brand", _esc(brand))
